@@ -1,0 +1,2798 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>新春秘境 - 2D小游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #1a1a2e;
+            font-family: 'Microsoft YaHei', sans-serif;
+            overflow: hidden;
+        }
+        #gameContainer {
+            position: relative;
+        }
+        canvas {
+            display: block;
+            border-radius: 12px;
+            box-shadow: 0 0 40px rgba(80, 60, 40, 0.3);
+        }
+        #ui {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            background: rgba(40, 30, 25, 0.85);
+            color: #d4a574;
+            font-size: 16px;
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: 1px solid #8b7355;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+        }
+        #levelInfo {
+            position: absolute;
+            top: 12px;
+            right: 108px;
+            background: rgba(40, 30, 25, 0.85);
+            color: #c9a86c;
+            font-size: 16px;
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: 1px solid #8b7355;
+            display: none;
+        }
+        #settingsBtn {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(145deg, #5c3d2e, #4a2f23);
+            border: 2px solid #c9a86c;
+            border-radius: 8px;
+            color: #c9a86c;
+            font-size: 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #musicBtn {
+            position: absolute;
+            top: 12px;
+            right: 60px;
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(145deg, #5c3d2e, #4a2f23);
+            border: 2px solid #c9a86c;
+            border-radius: 8px;
+            color: #c9a86c;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+        }
+        #musicBtn:hover {
+            background: linear-gradient(145deg, #6c4d3e, #5a3f33);
+        }
+        #musicBtn.muted {
+            opacity: 0.5;
+        }
+        #instructions {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(200, 190, 180, 0.6);
+            font-size: 13px;
+            text-align: center;
+        }
+        .hidden {
+            display: none !important;
+        }
+        .visible {
+            display: block !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="game"></canvas>
+        <div id="ui">
+            <div id="score">分数: 0</div>
+        </div>
+        <div id="levelInfo"><span id="levelNum">新春起始廊道</span></div>
+        <button id="musicBtn">🎵</button>
+        <button id="settingsBtn">⚙</button>
+        <div id="instructions">← → 移动 | 空格/↑/W 跳跃</div>
+    </div>
+
+    <!-- 背景音乐 -->
+    <audio id="bgMusic" loop preload="auto">
+        <source src="audio/微信视频2026-06-21_121351_843.mp3">
+        您的浏览器不支持音频播放
+    </audio>
+
+    <script>
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+
+        canvas.width = 800;
+        canvas.height = 450;
+
+        // 背景音乐控制
+        const bgMusic = document.getElementById('bgMusic');
+        const musicBtn = document.getElementById('musicBtn');
+        let isMusicPlaying = false;
+
+        // 音乐播放/暂停切换
+        function toggleMusic() {
+            if (isMusicPlaying) {
+                bgMusic.pause();
+                musicBtn.textContent = '🔇';
+                musicBtn.classList.add('muted');
+            } else {
+                bgMusic.play().catch(e => console.log('音乐播放需要用户交互'));
+                musicBtn.textContent = '🎵';
+                musicBtn.classList.remove('muted');
+            }
+            isMusicPlaying = !isMusicPlaying;
+        }
+
+        // 绑定音乐按钮点击事件
+        musicBtn.addEventListener('click', toggleMusic);
+
+        // 初始化音乐按钮状态
+        musicBtn.textContent = '🔇';
+        musicBtn.classList.add('muted');
+        
+        // 首页背景图片
+        const startBackgroundImage = new Image();
+        startBackgroundImage.src = 'img/微信图片_20260620231103_896_81.jpg';
+        
+        // 五个关卡的背景图片资源
+        const backgroundImages = [
+            new Image(), // 第1关：新春起始廊道
+            new Image(), // 第2关：新春庙会
+            new Image(), // 第3关：云端仙境
+            new Image(), // 第4关：城楼古道
+            new Image()  // 第5关：年兽暗巢
+        ];
+        
+        // 为每个关卡设置背景图片URL
+        backgroundImages[0].src = 'img/微信图片_20260620225142_892_81.jpg';
+        backgroundImages[1].src = 'img/微信图片_20260620225145_895_81.jpg';
+        backgroundImages[2].src = 'img/微信图片_20260620225144_894_81.jpg';
+        backgroundImages[3].src = 'img/微信图片_20260620225143_893_81.jpg';
+        backgroundImages[4].src = 'img/微信图片_20260620225141_891_81.jpg';
+        
+        // 游戏状态
+        const GAME_STATE = {
+            START: 'start',
+            DIALOGUE: 'dialogue',
+            PLAYING: 'playing',
+            LEVEL_COMPLETE: 'levelComplete',
+            GAME_OVER: 'gameOver',
+            VICTORY: 'victory',
+            QUIZ: 'quiz',
+            QUIZ_RESULT: 'quizResult',
+            QUIZ_BACKGROUND: 'quizBackground', // 答题后显示背景阶段
+            ENDING: 'ending',
+            ENDING_DIALOGUE: 'endingDialogue'
+        };
+        
+        let gameState = GAME_STATE.START;
+        let score = 0;
+        let currentLevel = 1;
+        const MAX_LEVEL = 5;
+        
+        // 玩家
+        const player = {
+            x: 100,
+            y: 300,
+            width: 40,
+            height: 50,
+            velocityX: 0,
+            velocityY: 0,
+            speed: 5,
+            jumpPower: -15,
+            gravity: 0.6,
+            grounded: false,
+            color: '#00d4ff'
+        };
+        
+        // 关卡配置
+        const levelConfigs = [
+            { // 第1关
+                obstacleSpeed: 3,
+                obstacleInterval: 3000,
+                minHeight: 30,
+                maxHeight: 50,
+                bgSpeed: 1
+            },
+            { // 第2关
+                obstacleSpeed: 4,
+                obstacleInterval: 2000,
+                minHeight: 40,
+                maxHeight: 60,
+                bgSpeed: 1.5
+            },
+            { // 第3关
+                obstacleSpeed: 5,
+                obstacleInterval: 1500,
+                minHeight: 50,
+                maxHeight: 70,
+                bgSpeed: 2
+            },
+            { // 第4关
+                obstacleSpeed: 6,
+                obstacleInterval: 1000,
+                minHeight: 55,
+                maxHeight: 80,
+                bgSpeed: 2.5
+            },
+            { // 第5关
+                obstacleSpeed: 7,
+                obstacleInterval: 800,
+                minHeight: 60,
+                maxHeight: 85,
+                bgSpeed: 3
+            }
+        ];
+        
+        let config = levelConfigs[0];
+        
+        // 障碍物
+        let obstacles = [];
+        let lastObstacleTime = 0;
+        
+        // 福字碎片
+        let fuShards = [];
+        let fuShardCollected = false;
+        
+        // 背景层
+        let bgLayers = [
+            { x: 0, speed: 0.2, color: '#16213e' },
+            { x: 0, speed: 0.5, color: '#1a1a2e' }
+        ];
+        
+        // 地面（用于参考位置，实际使用平台）
+        const ground = {
+            y: 350,
+            height: 100,
+            color: '#2d4a3e'
+        };
+
+        // 悬浮石板平台数组
+        let platforms = [];
+
+        // 初始化平台 - 生成大小不一、分散排布的悬浮石板
+        function initPlatforms() {
+            platforms = [];
+            const platformY = ground.y; // 平台基准高度
+
+            // 第一个平台 - 起始平台，足够大且在玩家初始位置下方
+            platforms.push({
+                x: canvas.width / 2 - 100,  // 居中放置
+                y: platformY,
+                width: 200,  // 较大的起始平台
+                height: 25,
+                broken: false,
+                brokenSide: 'right',
+                style: 0
+            });
+
+            // 生成后续平台
+            let x = canvas.width / 2 + 100;  // 从起始平台右侧开始
+            while (x < canvas.width + 400) {
+                // 随机平台宽度 (120-200，更长)
+                const width = 120 + Math.floor(Math.random() * 80);
+                // 随机高度偏移 (-15 到 +15，更小范围)
+                const yOffset = -15 + Math.floor(Math.random() * 30);
+                // 随机间隙 (20-50，更短)
+                const gap = 20 + Math.floor(Math.random() * 30);
+
+                platforms.push({
+                    x: x,
+                    y: platformY + yOffset,
+                    width: width,
+                    height: 22 + Math.floor(Math.random() * 8), // 平台厚度 22-30
+                    broken: Math.random() > 0.4, // 是否有破碎边缘
+                    brokenSide: Math.random() > 0.5 ? 'left' : 'right', // 破碎边
+                    style: Math.floor(Math.random() * 3) // 样式变体
+                });
+
+                x += width + gap;
+            }
+        }
+
+        // 更新平台位置
+        function updatePlatforms() {
+            // 平台随障碍物一起移动
+            platforms.forEach(platform => {
+                platform.x -= config.obstacleSpeed;
+
+                // 角色移动时进行反向补偿
+                if (player.velocityX !== 0) {
+                    platform.x -= player.velocityX;
+                }
+            });
+
+            // 移除屏幕外的平台，并在右侧生成新平台
+            while (platforms.length > 0 && platforms[0].x + platforms[0].width < -50) {
+                platforms.shift();
+            }
+
+            // 在右侧补充新平台
+            if (platforms.length > 0) {
+                const lastPlatform = platforms[platforms.length - 1];
+                if (lastPlatform.x + lastPlatform.width < canvas.width + 200) {
+                    const width = 120 + Math.floor(Math.random() * 80);  // 平台宽度 120-200
+                    const yOffset = -15 + Math.floor(Math.random() * 30);  // 高度偏移 -15 到 +15
+                    const gap = 20 + Math.floor(Math.random() * 30);  // 间隙 20-50
+
+                    platforms.push({
+                        x: lastPlatform.x + lastPlatform.width + gap,
+                        y: ground.y + yOffset,
+                        width: width,
+                        height: 22 + Math.floor(Math.random() * 8),
+                        broken: Math.random() > 0.4,
+                        brokenSide: Math.random() > 0.5 ? 'left' : 'right',
+                        style: Math.floor(Math.random() * 3)
+                    });
+                }
+            }
+        }
+
+        // 云朵
+        let clouds = [];
+        
+        // 星星/粒子
+        let stars = [];
+        
+        // 按键状态
+        const keys = {
+            left: false,
+            right: false,
+            jump: false
+        };
+        
+        // 初始化
+        function init() {
+            // 生成云
+            clouds = [];
+            for (let i = 0; i < 5; i++) {
+                clouds.push({
+                    x: Math.random() * canvas.width,
+                    y: 50 + Math.random() * 100,
+                    width: 60 + Math.random() * 40,
+                    speed: 0.5 + Math.random() * 0.5
+                });
+            }
+            
+            // 生成星星
+            stars = [];
+            for (let i = 0; i < 30; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * 200,
+                    size: 1 + Math.random() * 2,
+                    twinkle: Math.random() * Math.PI
+                });
+            }
+
+            // 初始化平台
+            initPlatforms();
+        }
+
+        function resetLevel() {
+            config = levelConfigs[currentLevel - 1];
+            // 重置平台
+            initPlatforms();
+            // 玩家初始位置在第一个平台上
+            player.x = canvas.width / 2 - player.width / 2;
+            if (platforms.length > 0) {
+                player.y = platforms[0].y - player.height;
+            } else {
+                player.y = ground.y - player.height;
+            }
+            player.velocityX = 0;
+            player.velocityY = 0;
+            player.grounded = true;
+            obstacles = [];
+            lastObstacleTime = Date.now();
+            fuShards = [];
+            fuShardCollected = false;
+            fuObstacleIndex = -1;
+            obstacleCounter = 0;
+        }
+        
+        // 生成福字碎片 - 固定在屏幕内独立移动
+        let fuObstacleIndex = -1;
+        function spawnFuShard() {
+            // 福字固定在屏幕内，向左移动直到被收集
+            fuShards.push({
+                x: 600,                    // 固定x位置（屏幕中右侧）
+                y: 200,                    // 固定在玩家跳跃最高点附近
+                size: 40,
+                rotation: 0,
+                collected: false,
+                floatOffset: 0,
+                speed: 3                   // 福字移动速度
+            });
+        }
+        
+        function resetGame() {
+            currentLevel = 1;
+            score = 0;
+            resetLevel();
+            gameState = GAME_STATE.PLAYING;
+            updateUI();
+        }
+        
+        // 生成障碍物 - 均匀分布，三种类型：鞭炮、深坑、浊气
+        let obstacleCounter = 0;
+        function spawnObstacle() {
+            // 固定间隔生成，高度在配置范围内变化但可预测
+            const heightRange = config.maxHeight - config.minHeight;
+            const heightIndex = Math.floor(score / 50) % 4;
+            const height = config.minHeight + (heightRange / 4) * heightIndex + heightRange / 8;
+
+            // 随机选择障碍物类型（移除pit类型，因为现在是悬浮平台）
+            const types = ['firecracker', 'mist'];
+            const typeIndex = Math.floor(Math.random() * 2);
+            const obstacleType = types[typeIndex];
+
+            // 找到最右侧的平台作为参考
+            let targetPlatform = platforms[platforms.length - 1];
+            if (!targetPlatform) targetPlatform = { x: canvas.width, y: ground.y, width: 100 };
+
+            // 障碍物生成在平台上方
+            let obsY = targetPlatform.y - height;
+
+            obstacles.push({
+                x: canvas.width,
+                y: obsY,
+                width: 35,
+                height: height,
+                passed: false,
+                type: obstacleType
+            });
+            
+            // 在第5个障碍物生成后，在屏幕内独立生成福字
+            if (obstacleCounter === 5 && fuShardCollected === false && fuShards.length === 0) {
+                spawnFuShard();
+            }
+            obstacleCounter++;
+        }
+        
+        // 碰撞检测
+        function checkCollision(rect1, rect2) {
+            return rect1.x < rect2.x + rect2.width &&
+                   rect1.x + rect1.width > rect2.x &&
+                   rect1.y < rect2.y + rect2.height &&
+                   rect1.y + rect1.height > rect2.y;
+        }
+        
+        // 更新游戏
+        function update() {
+            if (gameState !== GAME_STATE.PLAYING) return;
+
+            // 玩家移动
+            player.velocityX = 0;
+            if (keys.left) player.velocityX = -player.speed;
+            if (keys.right) player.velocityX = player.speed;
+
+            // 跳跃
+            if (keys.jump && player.grounded) {
+                player.velocityY = player.jumpPower;
+                player.grounded = false;
+            }
+
+            // 重力
+            player.velocityY += player.gravity;
+            // 角色固定在屏幕中间，视觉移动通过背景和障碍物反向移动实现
+            player.x = canvas.width / 2 - player.width / 2;
+            player.y += player.velocityY;
+
+            // 平台碰撞检测
+            player.grounded = false;
+            platforms.forEach(platform => {
+                // 检测玩家是否在平台上方并下落
+                if (player.velocityY >= 0 &&
+                    player.x + player.width > platform.x &&
+                    player.x < platform.x + platform.width &&
+                    player.y + player.height >= platform.y &&
+                    player.y + player.height <= platform.y + platform.height + player.velocityY + 5) {
+                    // 站在平台上
+                    player.y = platform.y - player.height;
+                    player.velocityY = 0;
+                    player.grounded = true;
+                }
+            });
+
+            // 掉落检测 - 如果玩家掉出屏幕底部
+            if (player.y > canvas.height) {
+                gameState = GAME_STATE.GAME_OVER;
+                return;
+            }
+
+            // 更新平台位置
+            updatePlatforms();
+
+            // 生成障碍物
+            const now = Date.now();
+            if (now - lastObstacleTime > config.obstacleInterval) {
+                spawnObstacle();
+                lastObstacleTime = now;
+            }
+            
+            // 更新障碍物 - 自动向左移动，角色移动时进行速度补偿
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                // 障碍物持续向左移动
+                obstacles[i].x -= config.obstacleSpeed;
+
+                // 角色移动时，障碍物进行反向补偿（让角色感觉在移动）
+                if (player.velocityX !== 0) {
+                    obstacles[i].x -= player.velocityX;
+                }
+
+                // 碰撞检测
+                if (checkCollision(player, obstacles[i])) {
+                    gameState = GAME_STATE.GAME_OVER;
+                    return;
+                }
+
+                // 计分
+                if (!obstacles[i].passed && obstacles[i].x + obstacles[i].width < player.x) {
+                    obstacles[i].passed = true;
+                    score += 10;
+                    updateUI();
+                }
+
+                // 移除屏幕外的障碍物
+                if (obstacles[i].x + obstacles[i].width < -200 || obstacles[i].x > canvas.width + 200) {
+                    obstacles.splice(i, 1);
+                }
+            }
+            
+            // 更新背景 - 角色移动时背景才反向移动
+            if (player.velocityX !== 0) {
+                bgLayers.forEach(layer => {
+                    layer.x -= player.velocityX * layer.speed;
+                    if (layer.x <= -canvas.width) layer.x += canvas.width;
+                    if (layer.x > 0) layer.x -= canvas.width;
+                });
+                
+                // 更新云 - 角色移动时云才反向移动
+                clouds.forEach(cloud => {
+                    cloud.x -= player.velocityX * cloud.speed;
+                    if (cloud.x + cloud.width < -200) cloud.x = canvas.width + 200;
+                    if (cloud.x > canvas.width + 200) cloud.x = -cloud.width - 200;
+                });
+            }
+            
+            // 更新星星闪烁
+            stars.forEach(star => {
+                star.twinkle += 0.05;
+            });
+            
+            // 更新福字碎片 - 自动向左移动，角色移动时进行速度补偿
+            fuShards.forEach(shard => {
+                shard.rotation += 0.02;
+                shard.floatOffset = Math.sin(Date.now() / 300) * 5;
+                
+                if (!shard.collected) {
+                    // 福字持续向左移动
+                    shard.x -= shard.speed;
+                    
+                    // 角色移动时，福字进行反向补偿
+                    if (player.velocityX !== 0) {
+                        shard.x -= player.velocityX;
+                    }
+                }
+                
+                // 福字碰撞检测
+                if (!shard.collected) {
+                    const shardBounds = {
+                        x: shard.x - shard.size / 2,
+                        y: shard.y - shard.size / 2 + shard.floatOffset,
+                        width: shard.size,
+                        height: shard.size
+                    };
+                    if (checkCollision(player, shardBounds)) {
+                        shard.collected = true;
+                        score += 100;
+                        fuShardCollected = true;
+                        
+                        // 第5关触发答题 - 每次触碰福字触发下一个题目
+                        if (currentLevel === 5 && quizState.questionsAnswered < quizData.length) {
+                            // 选择下一个未答的题目
+                            quizState.currentQuestion = quizState.questionsAnswered;
+                            quizState.answered = false;
+                            quizState.selectedAnswer = -1;  // 重置选中状态
+                            updateUI();
+                            gameState = GAME_STATE.QUIZ;
+                        } else if (currentLevel === 5 && quizState.questionsAnswered >= quizData.length) {
+                            // 第5关答完所有题目，进入结局
+                            quizState.completed = true;
+                            nianBeast.purified = true;
+                            gameState = GAME_STATE.ENDING;
+                        } else {
+                            // 显示过关恭喜界面
+                            updateUI();
+                            gameState = GAME_STATE.LEVEL_COMPLETE;
+                        }
+                    }
+                }
+                
+                // 福字移出屏幕后移除
+                if (shard.x < -200 || shard.x > canvas.width + 200) {
+                    shard.collected = true;
+                }
+            });
+        }
+        
+        // 绘制背景
+        function drawBackground() {
+            // 根据当前关卡获取对应的背景图片
+            const currentBgImage = backgroundImages[currentLevel - 1];
+            
+            // 如果有背景图片且已加载完成则绘制，否则绘制渐变背景
+            if (currentBgImage && currentBgImage.complete) {
+                ctx.drawImage(currentBgImage, 0, 0, canvas.width, canvas.height);
+            } else {
+                // 暗紫-灰调夜景渐变
+                const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+                gradient.addColorStop(0, '#1a1525');
+                gradient.addColorStop(0.4, '#2a2035');
+                gradient.addColorStop(0.7, '#1a1a2e');
+                gradient.addColorStop(1, '#252035');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                // 绘制移动的背景层（视差效果）
+                bgLayers.forEach(layer => {
+                    ctx.fillStyle = layer.color;
+                    ctx.globalAlpha = 0.5;
+                    // 绘制两个副本以实现无缝滚动
+                    ctx.fillRect(layer.x, 0, canvas.width, canvas.height);
+                    ctx.fillRect(layer.x + canvas.width, 0, canvas.width, canvas.height);
+                    ctx.globalAlpha = 1;
+                });
+            }
+            
+            // 四角低透明度灯笼装饰
+            drawCornerLantern(30, 30, 0.25);
+            drawCornerLantern(canvas.width - 30, 30, 0.25);
+            drawCornerLantern(30, canvas.height - 30, 0.25);
+            drawCornerLantern(canvas.width - 30, canvas.height - 30, 0.25);
+            
+            // 四角低透明度福字装饰
+            drawCornerFu(canvas.width - 60, 60, 0.2);
+            drawCornerFu(60, canvas.height - 60, 0.2);
+            
+            // 星星（仅在没有背景图时显示）
+            if (!currentBgImage || !currentBgImage.complete) {
+                stars.forEach(star => {
+                    const alpha = 0.4 + Math.sin(star.twinkle) * 0.3;
+                    ctx.fillStyle = `rgba(200, 190, 180, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(star.x, star.y, star.size * 0.8, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+            
+            // 绘制移动的云
+            clouds.forEach(cloud => {
+                ctx.fillStyle = `rgba(255, 255, 255, ${cloud.alpha})`;
+                ctx.beginPath();
+                ctx.arc(cloud.x, cloud.y, cloud.size, 0, Math.PI * 2);
+                ctx.arc(cloud.x + cloud.size * 0.7, cloud.y - cloud.size * 0.2, cloud.size * 0.8, 0, Math.PI * 2);
+                ctx.arc(cloud.x + cloud.size * 1.4, cloud.y, cloud.size * 0.7, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+        
+        // 绘制四角灯笼装饰
+        function drawCornerLantern(x, y, alpha) {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            
+            // 灯笼主体
+            ctx.fillStyle = '#8b3a3a';
+            ctx.beginPath();
+            ctx.ellipse(x, y, 15, 20, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 灯笼顶部
+            ctx.fillStyle = '#c9a86c';
+            ctx.fillRect(x - 8, y - 25, 16, 8);
+            
+            // 灯笼底部
+            ctx.fillRect(x - 6, y + 18, 12, 6);
+            
+            // 金色装饰线
+            ctx.strokeStyle = '#c9a86c';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.ellipse(x, y, 15, 20, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+        
+        // 绘制四角福字装饰
+        function drawCornerFu(x, y, alpha) {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = '#c9a86c';
+            ctx.font = 'bold 28px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('福', x, y);
+            ctx.restore();
+        }
+        
+        // 绘制地面 - 悬浮石板平台
+        function drawGround() {
+            platforms.forEach(platform => {
+                const x = platform.x;
+                const y = platform.y;
+                const w = platform.width;
+                const h = platform.height;
+
+                // 平台主体渐变 - 古风石板色调
+                const gradient = ctx.createLinearGradient(x, y, x, y + h);
+                gradient.addColorStop(0, '#8b7355');
+                gradient.addColorStop(0.3, '#6b5344');
+                gradient.addColorStop(1, '#4a3728');
+                ctx.fillStyle = gradient;
+
+                // 绘制平台主体（带圆角）
+                ctx.beginPath();
+                ctx.roundRect(x, y, w, h, 3);
+                ctx.fill();
+
+                // 平台顶部高光
+                ctx.fillStyle = 'rgba(200, 180, 150, 0.3)';
+                ctx.fillRect(x + 2, y + 1, w - 4, 3);
+
+                // 石板纹理线条
+                ctx.strokeStyle = 'rgba(90, 70, 50, 0.5)';
+                ctx.lineWidth = 1;
+                for (let i = x + 15; i < x + w - 10; i += 25) {
+                    ctx.beginPath();
+                    ctx.moveTo(i, y + 2);
+                    ctx.lineTo(i, y + h - 2);
+                    ctx.stroke();
+                }
+
+                // 破碎边缘效果
+                if (platform.broken) {
+                    ctx.fillStyle = '#4a3728';
+                    if (platform.brokenSide === 'left') {
+                        // 左侧破碎
+                        ctx.beginPath();
+                        ctx.moveTo(x, y);
+                        ctx.lineTo(x + 8, y);
+                        ctx.lineTo(x + 5, y + 5);
+                        ctx.lineTo(x + 10, y + h);
+                        ctx.lineTo(x, y + h);
+                        ctx.closePath();
+                        ctx.fill();
+                    } else {
+                        // 右侧破碎
+                        ctx.beginPath();
+                        ctx.moveTo(x + w, y);
+                        ctx.lineTo(x + w - 8, y);
+                        ctx.lineTo(x + w - 5, y + 5);
+                        ctx.lineTo(x + w - 10, y + h);
+                        ctx.lineTo(x + w, y + h);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                }
+
+                // 平台边缘阴影
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+                ctx.fillRect(x + 2, y + h, w - 4, 3);
+
+                // 悬浮效果 - 平台下方的光晕
+                ctx.fillStyle = 'rgba(180, 150, 100, 0.15)';
+                ctx.beginPath();
+                ctx.ellipse(x + w / 2, y + h + 15, w / 2 - 5, 8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 平台上的装饰纹理
+                ctx.fillStyle = 'rgba(139, 90, 43, 0.2)';
+                // 随机装饰点
+                for (let i = 0; i < 3; i++) {
+                    const dotX = x + 10 + (w - 20) * (i / 3);
+                    const dotY = y + h / 2;
+                    ctx.beginPath();
+                    ctx.arc(dotX, dotY, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+        }
+
+        // 第5关使用的简单地面（无悬浮平台）
+        function drawSimpleGround() {
+            // 不绘制任何地面，保持页面简洁
+        }
+
+        // 绘制玩家
+        function drawPlayer() {
+            ctx.save();
+
+            // 根据移动方向翻转角色
+            const facingLeft = keys.left && !keys.right;
+            if (facingLeft) {
+                ctx.translate(player.x + player.width, player.y);
+                ctx.scale(-1, 1);
+                ctx.translate(-player.width, 0);
+            } else {
+                ctx.translate(player.x, player.y);
+            }
+
+            // 身体
+            ctx.fillStyle = player.color;
+            ctx.shadowColor = player.color;
+            ctx.shadowBlur = 15;
+            ctx.fillRect(0, 0, player.width, player.height);
+            ctx.shadowBlur = 0;
+
+            // 眼睛
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(25, 10, 10, 10);
+            ctx.fillStyle = '#000';
+            ctx.fillRect(28, 12, 5, 5);
+
+            // 腿动画
+            const legOffset = player.grounded ? 0 : Math.sin(Date.now() / 100) * 5;
+            ctx.fillStyle = '#0099cc';
+            ctx.fillRect(5, player.height - 5, 10, 5 + legOffset);
+            ctx.fillRect(25, player.height - 5, 10, 5 - legOffset);
+
+            ctx.restore();
+        }
+
+        // 在指定位置绘制玩家（用于第5关静止显示）
+        function drawPlayerAt(x, y) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            // 身体
+            ctx.fillStyle = player.color;
+            ctx.shadowColor = player.color;
+            ctx.shadowBlur = 15;
+            ctx.fillRect(0, 0, player.width, player.height);
+            ctx.shadowBlur = 0;
+
+            // 眼睛
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(25, 10, 10, 10);
+            ctx.fillStyle = '#000';
+            ctx.fillRect(28, 12, 5, 5);
+
+            // 站立不动
+            ctx.fillStyle = '#0099cc';
+            ctx.fillRect(5, player.height - 5, 10, 5);
+            ctx.fillRect(25, player.height - 5, 10, 5);
+
+            ctx.restore();
+        }
+        
+        // 绘制障碍物 - 三种类型：鞭炮、深坑、浊气
+        function drawObstacles() {
+            obstacles.forEach(obs => {
+                switch (obs.type) {
+                    case 'firecracker':
+                        drawFirecracker(obs);
+                        break;
+                    case 'mist':
+                        drawMist(obs);
+                        break;
+                    default:
+                        drawFirecracker(obs);
+                }
+            });
+        }
+        
+        // 绘制鞭炮障碍
+        function drawFirecracker(obs) {
+            const x = obs.x;
+            const y = obs.y;
+            const w = obs.width;
+            const h = obs.height;
+            
+            // 鞭炮主体 - 红色圆柱
+            ctx.fillStyle = '#8b3a3a';
+            ctx.fillRect(x + 5, y, w - 10, h);
+            
+            // 金色条纹装饰
+            ctx.strokeStyle = '#c9a86c';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < h; i += 15) {
+                ctx.beginPath();
+                ctx.moveTo(x + 5, y + i);
+                ctx.lineTo(x + w - 10, y + i);
+                ctx.stroke();
+            }
+            
+            // 鞭炮顶部引线
+            ctx.strokeStyle = '#5c3d2e';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x + w / 2, y);
+            ctx.lineTo(x + w / 2 + 8, y - 10);
+            ctx.lineTo(x + w / 2 + 5, y - 15);
+            ctx.stroke();
+            
+            // 引线火花
+            ctx.fillStyle = '#ffd700';
+            ctx.beginPath();
+            ctx.arc(x + w / 2 + 5, y - 18, 4, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 底部穗子
+            ctx.fillStyle = '#c9a86c';
+            for (let i = 0; i < 3; i++) {
+                ctx.beginPath();
+                ctx.moveTo(x + 8 + i * 8, y + h);
+                ctx.lineTo(x + 12 + i * 8, y + h + 8);
+                ctx.lineTo(x + 16 + i * 8, y + h);
+                ctx.fill();
+            }
+        }
+        
+        // 绘制裂缝障碍
+        function drawPit(obs) {
+            const x = obs.x;
+            const y = ground.y;
+            const w = obs.width;
+            const h = obs.height;
+            
+            // 裂缝内部深色阴影
+            ctx.fillStyle = '#1a1a1a';
+            ctx.fillRect(x, y, w, h);
+            
+            // 裂缝内部渐变 - 更深的颜色
+            const gradient = ctx.createLinearGradient(x, y, x, y + h);
+            gradient.addColorStop(0, '#1a0a0a');
+            gradient.addColorStop(0.5, '#0a0505');
+            gradient.addColorStop(1, '#050202');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(x + 2, y + 2, w - 4, h - 2);
+            
+            // 裂缝边缘岩石效果
+            ctx.fillStyle = '#4a3a2a';
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            // 左侧不规则边缘
+            ctx.lineTo(x + 3, y + 5);
+            ctx.lineTo(x + 8, y + 2);
+            ctx.lineTo(x + 12, y + 6);
+            ctx.lineTo(x + 18, y + 3);
+            ctx.lineTo(x + w / 2, y);
+            ctx.lineTo(x + w - 18, y + 3);
+            ctx.lineTo(x + w - 12, y + 6);
+            ctx.lineTo(x + w - 8, y + 2);
+            ctx.lineTo(x + w - 3, y + 5);
+            ctx.lineTo(x + w, y);
+            ctx.closePath();
+            ctx.fill();
+            
+            // 裂缝边缘高光
+            ctx.fillStyle = '#6a5a4a';
+            ctx.beginPath();
+            ctx.moveTo(x + 5, y);
+            ctx.lineTo(x + 10, y + 3);
+            ctx.lineTo(x + w - 10, y + 3);
+            ctx.lineTo(x + w - 5, y);
+            ctx.closePath();
+            ctx.fill();
+            
+            // 裂缝内的碎石点缀
+            ctx.fillStyle = '#3a2a1a';
+            ctx.beginPath();
+            ctx.arc(x + 10, y + 15, 3, 0, Math.PI * 2);
+            ctx.arc(x + w - 15, y + 25, 2, 0, Math.PI * 2);
+            ctx.arc(x + w / 2, y + 20, 4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        // 绘制浊气障碍
+        function drawMist(obs) {
+            const x = obs.x;
+            const y = obs.y;
+            const w = obs.width;
+            const h = obs.height;
+            
+            // 浊气云团
+            ctx.globalAlpha = 0.7;
+            
+            // 多层云团效果
+            const gradient = ctx.createRadialGradient(x + w/2, y + h/2, 10, x + w/2, y + h/2, w);
+            gradient.addColorStop(0, '#5a5a6a');
+            gradient.addColorStop(0.5, '#4a4a5a');
+            gradient.addColorStop(1, '#3a3a4a');
+            ctx.fillStyle = gradient;
+            
+            // 绘制多个圆形组成云团
+            ctx.beginPath();
+            ctx.arc(x + w/2, y + h/3, w/3, 0, Math.PI * 2);
+            ctx.arc(x + w/4, y + h/2, w/4, 0, Math.PI * 2);
+            ctx.arc(x + 3*w/4, y + h/2, w/4, 0, Math.PI * 2);
+            ctx.arc(x + w/2, y + 2*h/3, w/3, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 浊气内部暗红斑点
+            ctx.globalAlpha = 0.4;
+            ctx.fillStyle = '#6b3a3a';
+            ctx.beginPath();
+            ctx.arc(x + w/3, y + h/2, 5, 0, Math.PI * 2);
+            ctx.arc(x + 2*w/3, y + h/3, 4, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.globalAlpha = 1;
+        }
+        
+        // 绘制菱形福字碎片
+        function drawFuShards() {
+            fuShards.forEach(shard => {
+                if (shard.collected) return;
+                
+                const x = shard.x;
+                const y = shard.y + shard.floatOffset;
+                const size = shard.size;
+                
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(shard.rotation);
+                
+                // 菱形背景 - 暗金色
+                ctx.fillStyle = '#c9a86c';
+                ctx.shadowColor = '#c9a86c';
+                ctx.shadowBlur = 15;
+                ctx.beginPath();
+                ctx.moveTo(0, -size / 2);
+                ctx.lineTo(size / 2, 0);
+                ctx.lineTo(0, size / 2);
+                ctx.lineTo(-size / 2, 0);
+                ctx.closePath();
+                ctx.fill();
+                
+                // 福字 - 深红棕色
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#5c3d2e';
+                ctx.font = 'bold 24px Microsoft YaHei';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('福', 0, 0);
+                
+                ctx.restore();
+            });
+        }
+        
+        // 绘制福字提示
+        function drawFuHint() {
+            ctx.fillStyle = '#c9a86c';
+            ctx.font = '14px Microsoft YaHei';
+            ctx.textAlign = 'right';
+            ctx.fillText('收集菱形福字进入下一关', canvas.width - 20, 65);
+            ctx.textAlign = 'left';
+        }
+        
+        // 绘制黑化年兽
+        function drawNianBeast() {
+            const centerX = 600;
+            const centerY = 200;
+            const scale = nianBeast.purified ? 1.1 : 1;
+            
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.scale(scale, scale);
+            
+            // 身体 - 暗灰色
+            ctx.fillStyle = '#4a4a5a';
+            ctx.beginPath();
+            ctx.ellipse(0, 30, 80, 60, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 头部 - 暗红色
+            ctx.fillStyle = '#6b3a3a';
+            ctx.beginPath();
+            ctx.arc(0, -30, 55, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 眼睛 - 发光红眼
+            ctx.fillStyle = '#8b5a5a';
+            ctx.beginPath();
+            ctx.arc(-20, -35, 12, 0, Math.PI * 2);
+            ctx.arc(20, -35, 12, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 眼睛光点
+            ctx.fillStyle = '#cc6666';
+            ctx.beginPath();
+            ctx.arc(-20, -35, 5, 0, Math.PI * 2);
+            ctx.arc(20, -35, 5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 角
+            ctx.fillStyle = '#5a4a4a';
+            ctx.beginPath();
+            ctx.moveTo(-30, -70);
+            ctx.lineTo(-40, -110);
+            ctx.lineTo(-20, -80);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(30, -70);
+            ctx.lineTo(40, -110);
+            ctx.lineTo(20, -80);
+            ctx.fill();
+            
+            // 嘴
+            ctx.fillStyle = '#3a2a2a';
+            ctx.beginPath();
+            ctx.arc(0, -10, 25, 0.1 * Math.PI, 0.9 * Math.PI);
+            ctx.fill();
+            
+            // 獠牙
+            ctx.fillStyle = '#8b7b6b';
+            ctx.beginPath();
+            ctx.moveTo(-15, -10);
+            ctx.lineTo(-10, 10);
+            ctx.lineTo(-5, -10);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(15, -10);
+            ctx.lineTo(10, 10);
+            ctx.lineTo(5, -10);
+            ctx.fill();
+            
+            // 周围浊气效果
+            if (!nianBeast.purified) {
+                ctx.globalAlpha = 0.3;
+                for (let i = 0; i < 5; i++) {
+                    const angle = (Date.now() / 2000 + i * 1.2) % (Math.PI * 2);
+                    const px = Math.cos(angle) * 100;
+                    const py = Math.sin(angle) * 50;
+                    ctx.fillStyle = '#5a4a5a';
+                    ctx.beginPath();
+                    ctx.arc(px, py, 15, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+            }
+            
+            ctx.restore();
+            
+            // 预留外部图片导入位置
+            // if (nianBeastImage && nianBeastImage.complete) {
+            //     ctx.drawImage(nianBeastImage, centerX - 100, centerY - 100, 200, 200);
+            // }
+        }
+        
+        // 绘制净化后的年兽
+        function drawNianBeastPurified() {
+            const centerX = 600;
+            const centerY = 200;
+            
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.scale(1.1, 1.1);
+            
+            // 身体 - 金色
+            const gradient = ctx.createRadialGradient(0, 30, 20, 0, 30, 80);
+            gradient.addColorStop(0, '#f5e6c8');
+            gradient.addColorStop(1, '#c9a86c');
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.ellipse(0, 30, 80, 60, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 头部 - 暖白色
+            ctx.fillStyle = '#f5f0e1';
+            ctx.beginPath();
+            ctx.arc(0, -30, 55, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 眼睛 - 温和金色
+            ctx.fillStyle = '#c9a86c';
+            ctx.beginPath();
+            ctx.arc(-20, -35, 12, 0, Math.PI * 2);
+            ctx.arc(20, -35, 12, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 眼睛光点
+            ctx.fillStyle = '#ffd700';
+            ctx.beginPath();
+            ctx.arc(-20, -35, 5, 0, Math.PI * 2);
+            ctx.arc(20, -35, 5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // 角 - 金色
+            ctx.fillStyle = '#c9a86c';
+            ctx.beginPath();
+            ctx.moveTo(-30, -70);
+            ctx.lineTo(-40, -110);
+            ctx.lineTo(-20, -80);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(30, -70);
+            ctx.lineTo(40, -110);
+            ctx.lineTo(20, -80);
+            ctx.fill();
+            
+            // 嘴 - 微笑
+            ctx.strokeStyle = '#8b7355';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, -15, 20, 0.15 * Math.PI, 0.85 * Math.PI);
+            ctx.stroke();
+            
+            // 福字印记
+            ctx.fillStyle = '#8b5a4a';
+            ctx.font = 'bold 24px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText('福', 0, 50);
+            
+            // 祥瑞光环
+            ctx.globalAlpha = 0.4;
+            ctx.strokeStyle = '#ffd700';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, 120, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+
+            ctx.restore();
+        }
+
+        // 绘制年兽血条
+        function drawHealthBar() {
+            const barX = 250;
+            const barY = 15;
+            const barW = 300;
+            const barH = 25;
+
+            // 血条背景
+            ctx.fillStyle = '#2a2a2a';
+            ctx.beginPath();
+            ctx.roundRect(barX - 2, barY - 2, barW + 4, barH + 4, 6);
+            ctx.fill();
+
+            // 血条边框
+            ctx.strokeStyle = '#c9a86c';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(barX, barY, barW, barH, 4);
+            ctx.stroke();
+
+            // 血条填充
+            const hpPercent = nianBeast.hp / nianBeast.maxHp;
+            const hpWidth = barW * hpPercent;
+
+            // 根据血量变色
+            let hpColor;
+            if (hpPercent > 0.6) {
+                hpColor = '#8b3a3a';
+            } else if (hpPercent > 0.3) {
+                hpColor = '#a85a3a';
+            } else {
+                hpColor = '#c9a86c';
+            }
+
+            ctx.fillStyle = hpColor;
+            ctx.beginPath();
+            ctx.roundRect(barX + 2, barY + 2, hpWidth - 4, barH - 4, 2);
+            ctx.fill();
+
+            // 血条文字
+            ctx.fillStyle = '#f5f0e1';
+            ctx.font = 'bold 14px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText(`年兽能量 ${Math.round(nianBeast.hp)}%`, barX + barW / 2, barY + 17);
+            ctx.textAlign = 'left';
+        }
+
+        // 答题面板 - 大字体显示
+        function drawQuizPanel() {
+            const boxX = 100;
+            const boxY = 50;
+            const boxW = 600;
+            const boxH = 380;  // 增加高度以容纳提示信息
+
+            // 外层金边
+            ctx.fillStyle = '#c9a86c';
+            ctx.fillRect(boxX - 5, boxY - 5, boxW + 10, boxH + 10);
+
+            // 米色宣纸底
+            ctx.fillStyle = '#f5f0e1';
+            ctx.fillRect(boxX, boxY, boxW, boxH);
+            
+            // 宣纸纹理
+            ctx.fillStyle = 'rgba(139, 69, 19, 0.03)';
+            for (let i = 0; i < 50; i++) {
+                ctx.fillRect(boxX + Math.random() * boxW, boxY + Math.random() * boxH, 2, 2);
+            }
+            
+            // 内层细线边框
+            ctx.strokeStyle = '#d4a574';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(boxX + 12, boxY + 12, boxW - 24, boxH - 24);
+            
+            // 标题
+            ctx.fillStyle = '#8b6914';
+            ctx.font = 'bold 26px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText('新春民俗问答', boxX + boxW / 2, boxY + 45);
+            
+            // 进度
+            ctx.fillStyle = '#a89070';
+            ctx.font = '16px Microsoft YaHei';
+            ctx.fillText(`第 ${quizState.currentQuestion + 1} / ${quizData.length} 题`, boxX + boxW - 50, boxY + 45);
+            
+            // 题目 - 大字体
+            const currentQ = quizData[quizState.currentQuestion];
+            ctx.fillStyle = '#3d2d20';
+            ctx.font = 'bold 22px Microsoft YaHei';
+            ctx.textAlign = 'left';
+            ctx.fillText(currentQ.question, boxX + 40, boxY + 95);
+            
+            // 选项 - 大字体
+            const optionY = boxY + 140;
+            const optionSpacing = 55;
+            
+            for (let i = 0; i < currentQ.options.length; i++) {
+                const y = optionY + i * optionSpacing;
+                const optX = boxX + 50;
+                const optW = boxW - 100;
+                const optH = 45;
+                
+                // 根据选中状态和对错设置颜色
+                let bgColor = 'rgba(201, 168, 108, 0.2)';
+                let borderColor = '#c9a86c';
+                
+                if (quizState.answered && i === quizState.selectedAnswer) {
+                    if (quizState.lastAnswerCorrect) {
+                        bgColor = 'rgba(90, 138, 90, 0.3)';  // 绿色背景
+                        borderColor = '#5a8a5a';
+                    } else {
+                        bgColor = 'rgba(139, 90, 74, 0.3)';  // 红色背景
+                        borderColor = '#8b5a4a';
+                    }
+                }
+                
+                // 选项背景
+                ctx.fillStyle = bgColor;
+                ctx.beginPath();
+                ctx.roundRect(optX, y, optW, optH, 6);
+                ctx.fill();
+                
+                ctx.strokeStyle = borderColor;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.roundRect(optX, y, optW, optH, 6);
+                ctx.stroke();
+                
+                // 选项文字 - 大字体
+                ctx.fillStyle = '#4a3a2a';
+                ctx.font = 'bold 20px Microsoft YaHei';
+                ctx.fillText(`${String.fromCharCode(65 + i)}. ${currentQ.options[i]}`, optX + 20, y + 30);
+                
+                // 选中标记
+                if (quizState.answered && i === quizState.selectedAnswer) {
+                    ctx.fillStyle = quizState.lastAnswerCorrect ? '#5a8a5a' : '#8b5a4a';
+                    ctx.font = 'bold 20px Microsoft YaHei';
+                    ctx.textAlign = 'right';
+                    ctx.fillText(quizState.lastAnswerCorrect ? '✓' : '✗', optX + optW - 15, y + 30);
+                    ctx.textAlign = 'left';
+                }
+            }
+            
+            // 提示信息 - 非第5关显示
+            if (quizState.answered && currentLevel !== 5) {
+                const tipY = boxY + boxH - 40;
+                ctx.fillStyle = 'rgba(107, 90, 42, 0.15)';
+                ctx.fillRect(boxX + 20, tipY - 25, boxW - 40, 40);
+                ctx.strokeStyle = '#a89070';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(boxX + 20, tipY - 25, boxW - 40, 40);
+
+                ctx.fillStyle = quizState.lastAnswerCorrect ? '#5a8a5a' : '#8b5a4a';
+                ctx.font = '16px Microsoft YaHei';
+                ctx.textAlign = 'center';
+
+                if (quizState.lastAnswerCorrect) {
+                    ctx.fillText(`回答正确！${currentQ.tip}`, boxX + boxW / 2, tipY + 5);
+                } else {
+                    ctx.fillText(`回答错误，请重新选择！正确答案是: ${String.fromCharCode(65 + currentQ.correct)}. ${currentQ.options[currentQ.correct]}`, boxX + boxW / 2, tipY + 5);
+                }
+                ctx.textAlign = 'left';
+            }
+        }
+        
+        // 答题结果面板 - 题目解析大字体显示
+        function drawQuizResultPanel() {
+            const boxX = 100;
+            const boxY = 80;
+            const boxW = 600;
+            const boxH = 280;
+
+            // 外层金边
+            ctx.fillStyle = '#c9a86c';
+            ctx.fillRect(boxX - 5, boxY - 5, boxW + 10, boxH + 10);
+
+            // 米色宣纸底
+            ctx.fillStyle = '#f5f0e1';
+            ctx.fillRect(boxX, boxY, boxW, boxH);
+
+            // 宣纸纹理
+            ctx.fillStyle = 'rgba(139, 69, 19, 0.03)';
+            for (let i = 0; i < 40; i++) {
+                ctx.fillRect(boxX + Math.random() * boxW, boxY + Math.random() * boxH, 2, 2);
+            }
+
+            // 内层细线边框
+            ctx.strokeStyle = '#d4a574';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(boxX + 12, boxY + 12, boxW - 24, boxH - 24);
+
+            // 结果标题
+            ctx.fillStyle = quizState.lastAnswerCorrect ? '#5a8a5a' : '#8b5a4a';
+            ctx.font = 'bold 32px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText(quizState.lastAnswerCorrect ? '回答正确!' : '回答错误', boxX + boxW / 2, boxY + 55);
+
+            // 正确答案
+            const currentQ = quizData[quizState.currentQuestion];
+            ctx.fillStyle = '#6b5a2a';
+            ctx.font = 'bold 20px Microsoft YaHei';
+            ctx.fillText(`正确答案: ${String.fromCharCode(65 + currentQ.correct)}. ${currentQ.options[currentQ.correct]}`, boxX + boxW / 2, boxY + 95);
+
+            // 题目解析 - 大字体
+            ctx.fillStyle = '#5c3d2e';
+            ctx.font = 'bold 18px Microsoft YaHei';
+            ctx.textAlign = 'left';
+
+            // 解析标题
+            ctx.fillText('题目解析:', boxX + 40, boxY + 135);
+
+            // 解析内容 - 自动换行
+            ctx.fillStyle = '#4a3a2a';
+            ctx.font = '18px Microsoft YaHei';
+            const maxWidth = boxW - 80;
+            const lineHeight = 28;
+            const lines = wrapText(currentQ.tip, maxWidth);
+            lines.forEach((line, i) => {
+                ctx.fillText(line, boxX + 40, boxY + 165 + i * lineHeight);
+            });
+
+            // 继续按钮（非第5关显示在面板内）
+            if (currentLevel !== 5) {
+                const btnX = boxX + boxW / 2;
+                const btnY = boxY + boxH - 50;
+                const btnW = 140;
+                const btnH = 40;
+
+                const btnGradient = ctx.createLinearGradient(btnX - btnW/2, btnY - btnH/2, btnX - btnW/2, btnY + btnH/2);
+                btnGradient.addColorStop(0, '#8b5a4a');
+                btnGradient.addColorStop(1, '#7b4a3a');
+                ctx.fillStyle = btnGradient;
+                ctx.beginPath();
+                ctx.roundRect(btnX - btnW/2, btnY - btnH/2, btnW, btnH, 6);
+                ctx.fill();
+                ctx.strokeStyle = '#c9a86c';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.roundRect(btnX - btnW/2, btnY - btnH/2, btnW, btnH, 6);
+                ctx.stroke();
+
+                ctx.fillStyle = '#f5f0e1';
+                ctx.font = 'bold 18px Microsoft YaHei';
+                ctx.textAlign = 'center';
+                ctx.fillText(quizState.questionsAnswered >= quizData.length ? '完成答题' : '继续游戏', btnX, btnY + 6);
+            }
+        }
+
+        // 第5关答题结果界面的继续按钮绘制
+        function drawQuizContinueButton() {
+            // 继续按钮 - 页面底部中间
+            const btnW = 160;
+            const btnH = 50;
+            const btnX = canvas.width / 2 - btnW / 2;
+            const btnY = canvas.height - 80;
+
+            // 按钮底色
+            const btnGradient = ctx.createLinearGradient(btnX, btnY, btnX, btnY + btnH);
+            btnGradient.addColorStop(0, '#8b5a4a');
+            btnGradient.addColorStop(1, '#7b4a3a');
+            ctx.fillStyle = btnGradient;
+            ctx.beginPath();
+            ctx.roundRect(btnX, btnY, btnW, btnH, 8);
+            ctx.fill();
+
+            // 金色边框
+            ctx.strokeStyle = '#c9a86c';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(btnX, btnY, btnW, btnH, 8);
+            ctx.stroke();
+
+            // 按钮文字 - 根据状态显示不同文字
+            ctx.fillStyle = '#f5f0e1';
+            ctx.font = 'bold 20px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            let btnText = '继续答题';
+            if (gameState === GAME_STATE.QUIZ_BACKGROUND) {
+                btnText = '查看解析';
+            } else if (quizState.questionsAnswered >= quizData.length) {
+                btnText = '完成答题';
+            }
+            ctx.fillText(btnText, canvas.width / 2, btnY + btnH / 2 + 7);
+
+            return { x: btnX, y: btnY, width: btnW, height: btnH };
+        }
+        
+        // 文字自动换行
+        function wrapText(text, maxWidth) {
+            const lines = [];
+            let currentLine = '';
+            
+            for (let i = 0; i < text.length; i++) {
+                const testLine = currentLine + text[i];
+                const metrics = ctx.measureText(testLine);
+                
+                if (metrics.width > maxWidth && currentLine !== '') {
+                    lines.push(currentLine);
+                    currentLine = text[i];
+                } else {
+                    currentLine = testLine;
+                }
+            }
+            
+            if (currentLine !== '') {
+                lines.push(currentLine);
+            }
+            
+            return lines;
+        }
+        
+        // 结局面板
+        function drawEndingPanel() {
+            const boxX = 150;
+            const boxY = 100;
+            const boxW = 500;
+            const boxH = 250;
+            
+            // 外层金边
+            ctx.fillStyle = '#c9a86c';
+            ctx.fillRect(boxX - 5, boxY - 5, boxW + 10, boxH + 10);
+            
+            // 浅色底
+            ctx.fillStyle = '#f5f0e1';
+            ctx.fillRect(boxX, boxY, boxW, boxH);
+            
+            // 纹理
+            ctx.fillStyle = 'rgba(139, 69, 19, 0.03)';
+            for (let i = 0; i < 40; i++) {
+                ctx.fillRect(boxX + Math.random() * boxW, boxY + Math.random() * boxH, 2, 2);
+            }
+            
+            // 内层边框
+            ctx.strokeStyle = '#d4a574';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(boxX + 10, boxY + 10, boxW - 20, boxH - 20);
+            
+            // 标题
+            ctx.fillStyle = '#8b6914';
+            ctx.font = 'bold 28px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText('新春秘境', boxX + boxW / 2, boxY + 55);
+            
+            // 副标题
+            ctx.fillStyle = '#6b5a2a';
+            ctx.font = '18px Microsoft YaHei';
+            ctx.fillText('— 年兽已净化 —', boxX + boxW / 2, boxY + 85);
+            
+            // 内容
+            ctx.fillStyle = '#5c3d2e';
+            ctx.font = '16px Microsoft YaHei';
+            ctx.fillText('你运用民俗知识唤醒了年兽', boxX + boxW / 2, boxY + 125);
+            ctx.fillText('人间年味终于得以恢复', boxX + boxW / 2, boxY + 155);
+            ctx.fillText('新春的温暖重新流淌', boxX + boxW / 2, boxY + 185);
+            
+            // 最终得分
+            ctx.fillStyle = '#c9a86c';
+            ctx.font = 'bold 20px Microsoft YaHei';
+            ctx.fillText(`最终得分: ${score}`, boxX + boxW / 2, boxY + 220);
+            
+            // 重新开始提示
+            ctx.fillStyle = '#a89070';
+            ctx.font = '14px Microsoft YaHei';
+            ctx.fillText('点击或按空格键重新开始', boxX + boxW / 2, boxY + boxH - 20);
+        }
+
+        // 绘制结局对话
+        function drawEndingDialogue() {
+            // 对话框背景
+            const boxX = 50;
+            const boxY = 80;
+            const boxW = 700;
+            const boxH = 300;
+
+            // 外层细金边
+            ctx.fillStyle = '#c9a86c';
+            ctx.fillRect(boxX - 4, boxY - 4, boxW + 8, boxH + 8);
+
+            // 宣纸背景
+            ctx.fillStyle = '#f5f0e1';
+            ctx.fillRect(boxX, boxY, boxW, boxH);
+
+            // 宣纸纹理效果
+            ctx.fillStyle = 'rgba(139, 69, 19, 0.04)';
+            for (let i = 0; i < 50; i++) {
+                ctx.fillRect(boxX + Math.random() * boxW, boxY + Math.random() * boxH, 2, 2);
+            }
+
+            // 内层细线边框
+            ctx.strokeStyle = '#d4a574';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(boxX + 8, boxY + 8, boxW - 16, boxH - 16);
+
+            // 获取当前对话
+            const currentDialogue = endingDialogueData[endingDialogueState.index];
+
+            // NPC名称标签
+            ctx.fillStyle = '#6b4a3a';
+            ctx.beginPath();
+            ctx.roundRect(boxX + 30, boxY + 25, 120, 35, 4);
+            ctx.fill();
+            ctx.strokeStyle = '#c9a86c';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // NPC名称
+            ctx.fillStyle = '#c9a86c';
+            ctx.font = 'bold 17px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText(currentDialogue.speaker, boxX + 90, boxY + 50);
+
+            // 说话者标签
+            ctx.fillStyle = '#5c3d2e';
+            ctx.font = 'bold 16px Microsoft YaHei';
+            ctx.textAlign = 'left';
+            ctx.fillText(`${currentDialogue.speaker}：`, boxX + 40, boxY + 100);
+
+            // 对话文本 - 自动换行
+            ctx.fillStyle = '#3d2d20';
+            ctx.font = '16px Microsoft YaHei';
+            const maxWidth = boxW - 80;
+            const lineHeight = 26;
+            const lines = wrapText(currentDialogue.text, maxWidth);
+            lines.forEach((line, i) => {
+                ctx.fillText(line, boxX + 40, boxY + 130 + i * lineHeight);
+            });
+
+            // 对话进度指示
+            ctx.fillStyle = '#a89070';
+            ctx.font = '13px Microsoft YaHei';
+            ctx.textAlign = 'right';
+            ctx.fillText(`${endingDialogueState.index + 1} / ${endingDialogueData.length}`, boxX + boxW - 40, boxY + boxH - 25);
+
+            // 继续按钮
+            const bx = continueButton.x - continueButton.width/2;
+            const by = continueButton.y - continueButton.height/2;
+            const bw = continueButton.width;
+            const bh = continueButton.height;
+
+            const isLastDialogue = endingDialogueState.index >= endingDialogueData.length - 1;
+            const btnText = isLastDialogue ? '返回主页' : '继续 →';
+
+            // 按钮底色
+            const btnGradient = ctx.createLinearGradient(bx, by, bx, by + bh);
+            btnGradient.addColorStop(0, '#8b5a4a');
+            btnGradient.addColorStop(1, '#7b4a3a');
+            ctx.fillStyle = btnGradient;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 6);
+            ctx.fill();
+
+            // 金色边框
+            ctx.strokeStyle = '#c9a86c';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 6);
+            ctx.stroke();
+
+            // 按钮文字
+            ctx.fillStyle = '#f5f0e1';
+            ctx.font = '15px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText(btnText, continueButton.x, continueButton.y + 5);
+
+            ctx.textAlign = 'left';
+        }
+
+        // 关卡名称
+        const levelNames = [
+            '新春起始廊道',
+            '新春庙会',
+            '云端仙境',
+            '城楼古道',
+            '年兽暗巢'
+        ];
+        
+        // NPC对话数据
+        const dialogueData = {
+            1: {
+                npc: '秘境灵音',
+                npcTitle: '空灵旁白',
+                dialogues: [
+                    { speaker: '福小禧', text: '我只是碰了家里的旧灯笼，怎么来到这里？这就是新春秘境吗？' },
+                    { speaker: '秘境灵音', text: '人间年味日渐淡薄，浊气穿越时空侵蚀此地，只有心怀新春期许之人方能踏入。' },
+                    { speaker: '福小禧', text: '这里怎么一片灰暗，到处都是黑雾？' },
+                    { speaker: '秘境灵音', text: '世人敷衍过年，淡漠之心化作浊气，长此以往，人间将彻底失去年味。' },
+                    { speaker: '福小禧', text: '我愿意净化浊气，找回消失的传统新年！' },
+                    { speaker: '秘境灵音', text: '以五福为引，前路漫漫，愿你坚守初心。' }
+                ]
+            },
+            2: {
+                npc: '福铺掌柜',
+                npcTitle: 'NPC',
+                dialogues: [
+                    { speaker: '福铺掌柜', text: '少年，看衣着你是从现世穿越而来吧？' },
+                    { speaker: '福小禧', text: '没错，我想净化秘境，找回消失的年味。这里以前是什么样子？' },
+                    { speaker: '福铺掌柜', text: '这里曾是最热闹的古庙会，逛集市、赏花灯、置办年货样样齐全，如今全被浊气荒废。' },
+                    { speaker: '福小禧', text: '我会收集碎片，净化这片庙会，让这里重获热闹！' },
+                    { speaker: '福铺掌柜', text: '收下这些福气星，愿你重拾民俗烟火，唤醒新春。' }
+                ]
+            },
+            3: {
+                npc: '灵灯童子',
+                npcTitle: 'NPC',
+                dialogues: [
+                    { speaker: '灵灯童子', text: '少年，你可知孔明灯承载着什么？' },
+                    { speaker: '福小禧', text: '是古人新春许下的祈福心愿。' },
+                    { speaker: '灵灯童子', text: '现代人少了仪式与敬畏，福气消散，浊气滋生。点亮所有灯盏，才能净化仙境。' },
+                    { speaker: '福小禧', text: '我会点亮全部祈福灯，汇聚福气驱散黑雾。' },
+                    { speaker: '灵灯童子', text: '灯火通明便可前往秘境边境，前路凶险，千万小心。' }
+                ]
+            },
+            4: {
+                npc: '引路福娃',
+                npcTitle: 'NPC',
+                dialogues: [
+                    { speaker: '引路福娃', text: '恭喜你走到秘境边界，你已经集齐大量五福碎片。' },
+                    { speaker: '福小禧', text: '前方黑雾更浓重，浊气源头就在这里吗？' },
+                    { speaker: '引路福娃', text: '深处暗巢里，年兽被人间淡漠情绪污染黑化，暴力无法唤醒它。' },
+                    { speaker: '福小禧', text: '我想唤醒年兽，彻底终结浊气！' },
+                    { speaker: '引路福娃', text: '唯有民俗真知能够净化瑞兽，我为你打开暗巢大门。' }
+                ]
+            },
+            5: {
+                npc: '灵灯童子',
+                npcTitle: '答题辅助NPC',
+                dialogues: [
+                    { speaker: '灵灯童子', text: '新春民俗藏着古人迎春的心意，切莫急躁。' },
+                    { speaker: '福小禧', text: '很多传统习俗我都不太了解，难怪无法净化浊气。' },
+                    { speaker: '灵灯童子', text: '慢慢学习年俗，纯正年味自然会浮现，我为你提示民俗要点。' }
+                ]
+            }
+        };
+        
+        // 答题题目数据
+        const quizData = [
+            {
+                question: '正月初一的传统习俗是？',
+                options: ['扫墓', '拜年', '吃月饼', '划龙舟'],
+                correct: 1,
+                tip: '正月初一又称春节，拜年是中华民族的传统习俗，人们互相祝贺新年的到来。'
+            },
+            {
+                question: '春联一般在哪一天张贴？',
+                options: ['除夕', '腊八', '小年', '元宵节'],
+                correct: 0,
+                tip: '春联一般在除夕当天张贴，寓意辞旧迎新，驱邪避灾。'
+            },
+            {
+                question: '压岁钱的寓意是？',
+                options: ['奖励儿童', '压住邪祟', '单纯礼物', '纪念祖先'],
+                correct: 1,
+                tip: '压岁钱寓意压住邪祟，保佑小孩平安健康，新年吉祥。'
+            }
+        ];
+        
+        // 答题状态
+        let quizState = {
+            currentQuestion: 0,
+            answered: false,           // 是否已作答（用于显示提示）
+            correctCount: 0,
+            completed: false,
+            lastAnswerCorrect: false,
+            questionsAnswered: 0,
+            selectedAnswer: -1         // 当前选中的答案索引（-1表示未选）
+        };
+        
+        // 年兽状态
+        let nianBeast = {
+            purified: false,
+            hp: 100,  // 年兽血量
+            maxHp: 100
+        };
+        
+        // 结局对话数据
+        const endingDialogueData = [
+            { speaker: '福小禧', text: '幻境的旅程到此结束了吗。' },
+            { speaker: '守境老者', text: '你驱散了灵境之中的纷乱，守护了一方新春烟火。呈坎鱼灯代代流转，年味不会因时光消散。此地幻境只是一瞬，人间岁岁皆有团圆。' },
+            { speaker: '福小禧', text: '原来灵境的真谛，从来不是停留于此。' },
+            { speaker: '守境老者', text: '归家去吧，人间新春正候君相逢。愿往后每一年，平安顺遂，岁岁欢愉。' }
+        ];
+        
+        // 结局对话状态
+        let endingDialogueState = {
+            index: 0
+        };
+        
+        // 对话状态
+        let dialogueState = {
+            level: 1,
+            dialogueIndex: 0,
+            isAnimating: false
+        };
+        
+        // 继续按钮
+        const continueButton = { x: 700, y: 400, width: 80, height: 35 };
+        
+        // 按钮区域
+        const startButton = { x: 400, y: 340, width: 160, height: 50 };
+        
+        // 绘制开始界面
+        function drawStartScreen() {
+            // 使用首页背景图片
+            if (startBackgroundImage && startBackgroundImage.complete) {
+                ctx.drawImage(startBackgroundImage, 0, 0, canvas.width, canvas.height);
+            } else {
+                // 备用渐变背景
+                const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+                gradient.addColorStop(0, '#1a1525');
+                gradient.addColorStop(0.4, '#2a2035');
+                gradient.addColorStop(0.7, '#1a1a2e');
+                gradient.addColorStop(1, '#252035');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+            
+            // 半透明遮罩
+            ctx.fillStyle = 'rgba(0,0,0,0.4)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 开始游戏按钮 - 砖红色底，金色边框，降低饱和度
+            const bx = startButton.x - startButton.width/2;
+            const by = startButton.y - startButton.height/2;
+            const bw = startButton.width;
+            const bh = startButton.height;
+            
+            // 按钮渐变底色
+            const btnGradient = ctx.createLinearGradient(bx, by, bx, by + bh);
+            btnGradient.addColorStop(0, '#a85a4a');
+            btnGradient.addColorStop(1, '#8b4a3a');
+            ctx.fillStyle = btnGradient;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 8);
+            ctx.fill();
+            
+            // 金色边框
+            ctx.strokeStyle = '#c9a86c';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 8);
+            ctx.stroke();
+            
+            // 按钮文字
+            ctx.fillStyle = '#f5f0e1';
+            ctx.font = 'bold 22px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText('开始游戏', canvas.width / 2, startButton.y + 7);
+            
+            // 操作提示 - 浅灰色半透明
+            ctx.fillStyle = 'rgba(180, 170, 160, 0.5)';
+            ctx.font = '13px Microsoft YaHei';
+            ctx.fillText('← → 移动 | 空格/↑/W 跳跃', canvas.width / 2, canvas.height - 15);
+            
+            ctx.textAlign = 'left';
+        }
+        
+        // 点击检测
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const mouseX = (e.clientX - rect.left) * scaleX;
+            const mouseY = (e.clientY - rect.top) * scaleY;
+            
+            // 开始界面点击
+            if (gameState === GAME_STATE.START) {
+                if (mouseX >= startButton.x - startButton.width/2 &&
+                    mouseX <= startButton.x + startButton.width/2 &&
+                    mouseY >= startButton.y - startButton.height/2 &&
+                    mouseY <= startButton.y + startButton.height/2) {
+                    startWithDialogue();
+                }
+                return;
+            }
+            
+            // 对话界面点击继续
+            if (gameState === GAME_STATE.DIALOGUE) {
+                if (mouseX >= continueButton.x - continueButton.width/2 &&
+                    mouseX <= continueButton.x + continueButton.width/2 &&
+                    mouseY >= continueButton.y - continueButton.height/2 &&
+                    mouseY <= continueButton.y + continueButton.height/2) {
+                    advanceDialogue();
+                }
+            }
+            
+            // 过关界面点击按钮
+            if (gameState === GAME_STATE.LEVEL_COMPLETE) {
+                // 继续闯关按钮
+                if (mouseX >= continueButton2.x - continueButton2.width/2 &&
+                    mouseX <= continueButton2.x + continueButton2.width/2 &&
+                    mouseY >= continueButton2.y - continueButton2.height/2 &&
+                    mouseY <= continueButton2.y + continueButton2.height/2) {
+                    handleContinueGame();
+                }
+                // 返回主页按钮
+                if (mouseX >= homeButton.x - homeButton.width/2 &&
+                    mouseX <= homeButton.x + homeButton.width/2 &&
+                    mouseY >= homeButton.y - homeButton.height/2 &&
+                    mouseY <= homeButton.y + homeButton.height/2) {
+                    handleReturnHome();
+                }
+            }
+            
+            // 答题界面点击
+            if (gameState === GAME_STATE.QUIZ) {
+                handleQuizClick(mouseX, mouseY);
+            }
+            
+            // 答题结果界面点击
+            if (gameState === GAME_STATE.QUIZ_RESULT) {
+                handleQuizResultClick(mouseX, mouseY);
+            }
+
+            // 答题后显示背景界面点击
+            if (gameState === GAME_STATE.QUIZ_BACKGROUND) {
+                handleQuizBackgroundClick(mouseX, mouseY);
+            }
+
+            // 游戏结束界面点击
+            if (gameState === GAME_STATE.GAME_OVER) {
+                // 重新开始本关按钮
+                if (mouseX >= restartButton.x - restartButton.width/2 &&
+                    mouseX <= restartButton.x + restartButton.width/2 &&
+                    mouseY >= restartButton.y - restartButton.height/2 &&
+                    mouseY <= restartButton.y + restartButton.height/2) {
+                    restartCurrentLevel();
+                }
+                // 返回主页按钮
+                if (mouseX >= homeButton2.x - homeButton2.width/2 &&
+                    mouseX <= homeButton2.x + homeButton2.width/2 &&
+                    mouseY >= homeButton2.y - homeButton2.height/2 &&
+                    mouseY <= homeButton2.y + homeButton2.height/2) {
+                    handleReturnHome();
+                }
+            }
+            
+            // 结局界面按空格重新开始
+            if (gameState === GAME_STATE.ENDING) {
+                startWithDialogue();
+            }
+
+            // 结局对话界面点击
+            if (gameState === GAME_STATE.ENDING_DIALOGUE) {
+                if (mouseX >= continueButton.x - continueButton.width/2 &&
+                    mouseX <= continueButton.x + continueButton.width/2 &&
+                    mouseY >= continueButton.y - continueButton.height/2 &&
+                    mouseY <= continueButton.y + continueButton.height/2) {
+                    advanceEndingDialogue();
+                }
+            }
+        });
+        
+        // 重新开始当前关卡
+        function restartCurrentLevel() {
+            score = Math.max(0, score - 50); // 扣分惩罚
+            fuShardCollected = false;
+            quizState.currentQuestion = 0;
+            quizState.answered = false;
+            quizState.correctCount = 0;
+            quizState.completed = false;
+            quizState.questionsAnswered = 0;
+            quizState.lastAnswerCorrect = false;
+            quizState.selectedAnswer = -1;  // 新增字段
+            nianBeast.purified = false;
+            resetLevel();
+            updateUI();
+            
+            if (currentLevel === 5) {
+                gameState = GAME_STATE.PLAYING;
+            } else {
+                gameState = GAME_STATE.PLAYING;
+            }
+        }
+        
+        // 处理继续闯关
+        function handleContinueGame() {
+            if (currentLevel < MAX_LEVEL) {
+                currentLevel++;
+                dialogueState.level = currentLevel;
+                dialogueState.dialogueIndex = 0;
+                fuShardCollected = false;
+                // 进入第5关时重置年兽血量
+                if (currentLevel === 5) {
+                    nianBeast.hp = nianBeast.maxHp;
+                }
+                resetLevel();
+                updateUI();
+                gameState = GAME_STATE.DIALOGUE; // 保留对话
+            } else {
+                // 已经是最后一关，初始化答题状态并进入对话模式
+                quizState.currentQuestion = 0;
+                quizState.answered = false;
+                quizState.correctCount = 0;
+                quizState.completed = false;
+                quizState.questionsAnswered = 0;
+                quizState.lastAnswerCorrect = false;
+                quizState.selectedAnswer = -1;  // 新增字段
+                nianBeast.purified = false;
+                nianBeast.hp = nianBeast.maxHp;  // 重置年兽血量
+                fuShardCollected = false;
+                resetLevel();
+                updateUI();
+                gameState = GAME_STATE.DIALOGUE; // 保留对话
+            }
+        }
+        
+        // 处理返回主页
+        function handleReturnHome() {
+            gameState = GAME_STATE.START;
+            currentLevel = 1;
+            score = 0;
+            updateUI();
+        }
+
+        // 推进结局对话
+        function advanceEndingDialogue() {
+            if (endingDialogueState.index < endingDialogueData.length - 1) {
+                endingDialogueState.index++;
+            } else {
+                // 结局对话结束，返回主页
+                handleReturnHome();
+            }
+        }
+
+        // 处理答题点击
+        function handleQuizClick(mouseX, mouseY) {
+            const boxX = 100;
+            const boxY = 50;
+            const boxW = 600;
+            const optionY = boxY + 140;
+            const optionSpacing = 55;
+            const optX = boxX + 50;
+            const optW = boxW - 100;
+            const optH = 45;
+            
+            for (let i = 0; i < 4; i++) {
+                const y = optionY + i * optionSpacing;
+                if (mouseX >= optX && mouseX <= optX + optW &&
+                    mouseY >= y && mouseY <= y + optH) {
+                    handleAnswer(i);
+                    break;
+                }
+            }
+        }
+        
+        // 处理答题结果面板点击
+        function handleQuizResultClick(mouseX, mouseY) {
+            // 第5关检查底部继续按钮
+            if (currentLevel === 5) {
+                const btnW = 160;
+                const btnH = 50;
+                const btnX = canvas.width / 2 - btnW / 2;
+                const btnY = canvas.height - 80;
+
+                if (mouseX >= btnX && mouseX <= btnX + btnW &&
+                    mouseY >= btnY && mouseY <= btnY + btnH) {
+                    // 点击继续按钮
+                    if (quizState.questionsAnswered >= quizData.length) {
+                        // 全部答完，进入结局对话
+                        quizState.completed = true;
+                        nianBeast.purified = true;
+                        endingDialogueState.index = 0;
+                        gameState = GAME_STATE.ENDING_DIALOGUE;
+                    } else {
+                        // 第5关进入下一题
+                        quizState.currentQuestion = quizState.questionsAnswered;
+                        quizState.answered = false;
+                        quizState.selectedAnswer = -1;
+                        gameState = GAME_STATE.QUIZ;
+                    }
+                    return;
+                }
+            }
+
+            // 非第5关检查面板内的继续按钮
+            const boxX = 100;
+            const boxY = 80;
+            const boxW = 600;
+            const boxH = 280;
+            const btnX = boxX + boxW / 2;
+            const btnY = boxY + boxH - 50;
+            const btnW = 140;
+            const btnH = 40;
+
+            if (mouseX >= btnX - btnW/2 && mouseX <= btnX + btnW/2 &&
+                mouseY >= btnY - btnH/2 && mouseY <= btnY + btnH/2) {
+                // 点击继续按钮
+                if (quizState.questionsAnswered >= quizData.length) {
+                    // 全部答完，进入结局对话
+                    quizState.completed = true;
+                    nianBeast.purified = true;
+                    endingDialogueState.index = 0;
+                    gameState = GAME_STATE.ENDING_DIALOGUE;
+                } else {
+                    // 其他关卡继续游戏寻找下一个福字
+                    fuShardCollected = false;
+                    gameState = GAME_STATE.PLAYING;
+                }
+            }
+        }
+
+        // 处理答题后显示背景界面的点击
+        function handleQuizBackgroundClick(mouseX, mouseY) {
+            // 第5关显示背景时点击按钮进入解析界面
+            const btnW = 160;
+            const btnH = 50;
+            const btnX = canvas.width / 2 - btnW / 2;
+            const btnY = canvas.height - 80;
+
+            if (mouseX >= btnX && mouseX <= btnX + btnW &&
+                mouseY >= btnY && mouseY <= btnY + btnH) {
+                // 进入解析界面
+                gameState = GAME_STATE.QUIZ_RESULT;
+            }
+        }
+
+        // 处理答题
+        function handleAnswer(answerIndex) {
+            const currentQ = quizData[quizState.currentQuestion];
+
+            // 记录选中的答案
+            quizState.selectedAnswer = answerIndex;
+            quizState.lastAnswerCorrect = answerIndex === currentQ.correct;
+            quizState.answered = true;
+
+            if (quizState.lastAnswerCorrect) {
+                // 答对了，加分并减少年兽血量
+                quizState.correctCount++;
+                quizState.questionsAnswered++;
+                score += 50;
+
+                // 第5关减少年兽血量
+                if (currentLevel === 5) {
+                    nianBeast.hp -= Math.round(100 / quizData.length);
+                    if (nianBeast.hp < 0) nianBeast.hp = 0;
+                }
+
+                updateUI();
+
+                // 第5关先进入背景显示状态（血条减少），再显示解析
+                if (currentLevel === 5) {
+                    gameState = GAME_STATE.QUIZ_BACKGROUND;
+                } else {
+                    // 延迟进入结果面板，让玩家看到正确动画
+                    setTimeout(() => {
+                        if (gameState === GAME_STATE.QUIZ) {
+                            gameState = GAME_STATE.QUIZ_RESULT;
+                        }
+                    }, 500);
+                }
+            } else {
+                // 答错了，显示错误提示，允许重复选择
+                updateUI();
+            }
+        }
+        
+        // 开始游戏并显示对话
+        function startWithDialogue() {
+            currentLevel = 1;
+            score = 0;
+            dialogueState.level = 1;
+            dialogueState.dialogueIndex = 0;
+            nianBeast.purified = false;
+            nianBeast.hp = nianBeast.maxHp;  // 重置年兽血量
+            quizState.currentQuestion = 0;
+            quizState.answered = false;
+            quizState.correctCount = 0;
+            quizState.completed = false;
+            quizState.questionsAnswered = 0;
+            quizState.lastAnswerCorrect = false;
+            quizState.selectedAnswer = -1;  // 新增字段
+            fuShardCollected = false;
+            endingDialogueState.index = 0;  // 重置结局对话索引
+            gameState = GAME_STATE.DIALOGUE;
+            updateUI();
+        }
+        
+        // 推进对话
+        function advanceDialogue() {
+            const dialogues = dialogueData[dialogueState.level].dialogues;
+            if (dialogueState.dialogueIndex < dialogues.length - 1) {
+                dialogueState.dialogueIndex++;
+            } else {
+                // 对话结束，开始关卡
+                resetLevel();
+                
+                // 第5关直接进入答题模式，取消跳跃游戏
+                if (currentLevel === 5) {
+                    quizState.currentQuestion = 0;
+                    quizState.answered = false;
+                    quizState.selectedAnswer = -1;
+                    gameState = GAME_STATE.QUIZ;
+                } else {
+                    gameState = GAME_STATE.PLAYING;
+                }
+            }
+        }
+        
+        // 过关按钮
+        const continueButton2 = { x: 280, y: 320, width: 120, height: 40 };
+        const homeButton = { x: 520, y: 320, width: 120, height: 40 };
+        
+        // 绘制过关界面
+        function drawLevelComplete() {
+            ctx.fillStyle = 'rgba(0,0,0,0.7)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 恭喜弹窗背景
+            const boxX = 200, boxY = 100, boxW = 400, boxH = 250;
+            
+            // 外层金边
+            ctx.fillStyle = '#c9a86c';
+            ctx.fillRect(boxX - 4, boxY - 4, boxW + 8, boxH + 8);
+            
+            // 宣纸底色
+            ctx.fillStyle = '#f5f0e1';
+            ctx.fillRect(boxX, boxY, boxW, boxH);
+            
+            // 纹理
+            ctx.fillStyle = 'rgba(139, 69, 19, 0.03)';
+            for (let i = 0; i < 40; i++) {
+                ctx.fillRect(boxX + Math.random() * boxW, boxY + Math.random() * boxH, 2, 2);
+            }
+            
+            // 内层边框
+            ctx.strokeStyle = '#d4a574';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(boxX + 10, boxY + 10, boxW - 20, boxH - 20);
+            
+            // 标题
+            ctx.fillStyle = '#8b6914';
+            ctx.font = 'bold 32px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText('恭喜你收集成功!', canvas.width / 2, boxY + 55);
+            
+            // 关卡信息
+            ctx.fillStyle = '#6b5a2a';
+            ctx.font = '20px Microsoft YaHei';
+            ctx.fillText(`第 ${currentLevel} 关完成`, canvas.width / 2, boxY + 95);
+            ctx.fillStyle = '#8b7355';
+            ctx.font = '18px Microsoft YaHei';
+            ctx.fillText(levelNames[currentLevel - 1] || '', canvas.width / 2, boxY + 125);
+            
+            // 得分
+            ctx.fillStyle = '#c9a86c';
+            ctx.font = 'bold 18px Microsoft YaHei';
+            ctx.fillText(`当前得分: ${score}`, canvas.width / 2, boxY + 160);
+            
+            // 继续闯关按钮
+            const bx1 = continueButton2.x - continueButton2.width/2;
+            const by1 = continueButton2.y - continueButton2.height/2;
+            const btnGradient1 = ctx.createLinearGradient(bx1, by1, bx1, by1 + continueButton2.height);
+            btnGradient1.addColorStop(0, '#8b5a4a');
+            btnGradient1.addColorStop(1, '#7b4a3a');
+            ctx.fillStyle = btnGradient1;
+            ctx.beginPath();
+            ctx.roundRect(bx1, by1, continueButton2.width, continueButton2.height, 6);
+            ctx.fill();
+            ctx.strokeStyle = '#c9a86c';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(bx1, by1, continueButton2.width, continueButton2.height, 6);
+            ctx.stroke();
+            ctx.fillStyle = '#f5f0e1';
+            ctx.font = '16px Microsoft YaHei';
+            ctx.fillText('继续闯关', continueButton2.x, continueButton2.y + 5);
+            
+            // 返回主页按钮
+            const bx2 = homeButton.x - homeButton.width/2;
+            const by2 = homeButton.y - homeButton.height/2;
+            const btnGradient2 = ctx.createLinearGradient(bx2, by2, bx2, by2 + homeButton.height);
+            btnGradient2.addColorStop(0, '#6b5a4a');
+            btnGradient2.addColorStop(1, '#5b4a3a');
+            ctx.fillStyle = btnGradient2;
+            ctx.beginPath();
+            ctx.roundRect(bx2, by2, homeButton.width, homeButton.height, 6);
+            ctx.fill();
+            ctx.strokeStyle = '#a89070';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(bx2, by2, homeButton.width, homeButton.height, 6);
+            ctx.stroke();
+            ctx.fillStyle = '#f5f0e1';
+            ctx.font = '16px Microsoft YaHei';
+            ctx.fillText('返回主页', homeButton.x, homeButton.y + 5);
+            
+            ctx.textAlign = 'left';
+        }
+        
+        // 游戏结束界面按钮
+        const restartButton = { x: 250, y: 340, width: 160, height: 44 };
+        const homeButton2 = { x: 550, y: 340, width: 160, height: 44 };
+        
+        // 绘制游戏结束
+        function drawGameOver() {
+            ctx.fillStyle = 'rgba(0,0,0,0.75)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 弹窗背景
+            const boxX = 150, boxY = 80, boxW = 500, boxH = 280;
+            
+            // 外层金边
+            ctx.fillStyle = '#c9a86c';
+            ctx.fillRect(boxX - 4, boxY - 4, boxW + 8, boxH + 8);
+            
+            // 宣纸底色
+            ctx.fillStyle = '#f5f0e1';
+            ctx.fillRect(boxX, boxY, boxW, boxH);
+            
+            // 纹理
+            ctx.fillStyle = 'rgba(139, 69, 19, 0.03)';
+            for (let i = 0; i < 40; i++) {
+                ctx.fillRect(boxX + Math.random() * boxW, boxY + Math.random() * boxH, 2, 2);
+            }
+            
+            // 内层边框
+            ctx.strokeStyle = '#d4a574';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(boxX + 10, boxY + 10, boxW - 20, boxH - 20);
+            
+            ctx.fillStyle = '#8b5a4a';
+            ctx.font = 'bold 40px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText('游戏结束', canvas.width / 2, boxY + 60);
+            
+            ctx.fillStyle = '#c9a86c';
+            ctx.font = '22px Microsoft YaHei';
+            ctx.fillText(`最终得分: ${score}`, canvas.width / 2, boxY + 105);
+            ctx.fillStyle = '#a89070';
+            ctx.fillText(`到达关卡: ${levelNames[currentLevel - 1] || '第 ' + currentLevel + ' 关'}`, canvas.width / 2, boxY + 140);
+            
+            // 重新开始当前关卡按钮
+            const bx1 = restartButton.x - restartButton.width/2;
+            const by1 = restartButton.y - restartButton.height/2;
+            const btnGradient1 = ctx.createLinearGradient(bx1, by1, bx1, by1 + restartButton.height);
+            btnGradient1.addColorStop(0, '#8b5a4a');
+            btnGradient1.addColorStop(1, '#7b4a3a');
+            ctx.fillStyle = btnGradient1;
+            ctx.beginPath();
+            ctx.roundRect(bx1, by1, restartButton.width, restartButton.height, 6);
+            ctx.fill();
+            ctx.strokeStyle = '#c9a86c';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(bx1, by1, restartButton.width, restartButton.height, 6);
+            ctx.stroke();
+            ctx.fillStyle = '#f5f0e1';
+            ctx.font = '16px Microsoft YaHei';
+            ctx.fillText('重新开始本关', restartButton.x, restartButton.y + 5);
+            
+            // 返回主页按钮
+            const bx2 = homeButton2.x - homeButton2.width/2;
+            const by2 = homeButton2.y - homeButton2.height/2;
+            const btnGradient2 = ctx.createLinearGradient(bx2, by2, bx2, by2 + homeButton2.height);
+            btnGradient2.addColorStop(0, '#6b5a4a');
+            btnGradient2.addColorStop(1, '#5b4a3a');
+            ctx.fillStyle = btnGradient2;
+            ctx.beginPath();
+            ctx.roundRect(bx2, by2, homeButton2.width, homeButton2.height, 6);
+            ctx.fill();
+            ctx.strokeStyle = '#a89070';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(bx2, by2, homeButton2.width, homeButton2.height, 6);
+            ctx.stroke();
+            ctx.fillStyle = '#f5f0e1';
+            ctx.font = '16px Microsoft YaHei';
+            ctx.fillText('返回主页', homeButton2.x, homeButton2.y + 5);
+            
+            ctx.textAlign = 'left';
+        }
+        
+        // 绘制胜利界面
+        function drawVictory() {
+            ctx.fillStyle = 'rgba(0,0,0,0.75)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.fillStyle = '#c9a86c';
+            ctx.font = 'bold 48px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText('恭喜通关!', canvas.width / 2, 160);
+            
+            ctx.fillStyle = '#8b7355';
+            ctx.font = '28px Microsoft YaHei';
+            ctx.fillText('你已完成全部5关!', canvas.width / 2, 230);
+            
+            ctx.fillStyle = '#c9a86c';
+            ctx.font = '26px Microsoft YaHei';
+            ctx.fillText(`最终得分: ${score}`, canvas.width / 2, 300);
+            
+            ctx.fillStyle = '#a89070';
+            ctx.font = '18px Microsoft YaHei';
+            ctx.fillText('按 空格键 再来一次', canvas.width / 2, 380);
+            ctx.textAlign = 'left';
+        }
+        
+        // 更新UI
+        function updateUI() {
+            document.getElementById('score').textContent = `分数: ${score}`;
+            document.getElementById('levelNum').textContent = levelNames[currentLevel - 1] || ('第' + currentLevel + '关');
+        }
+        
+        // 绘制对话界面 - 素雅国风配色
+        function drawDialogue() {
+            drawBackground();
+            drawGround();
+            
+            // 半透明遮罩
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 对话框背景 - 宣纸质感
+            const boxX = 50;
+            const boxY = 80;
+            const boxW = 700;
+            const boxH = 300;
+            
+            // 外层细金边
+            ctx.fillStyle = '#c9a86c';
+            ctx.fillRect(boxX - 4, boxY - 4, boxW + 8, boxH + 8);
+            
+            // 宣纸背景
+            ctx.fillStyle = '#f5f0e1';
+            ctx.fillRect(boxX, boxY, boxW, boxH);
+            
+            // 宣纸纹理效果
+            ctx.fillStyle = 'rgba(139, 69, 19, 0.04)';
+            for (let i = 0; i < 50; i++) {
+                ctx.fillRect(boxX + Math.random() * boxW, boxY + Math.random() * boxH, 2, 2);
+            }
+            
+            // 内层细线边框
+            ctx.strokeStyle = '#d4a574';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(boxX + 8, boxY + 8, boxW - 16, boxH - 16);
+            
+            // 四角祥云装饰
+            drawDialogueCloud(boxX + 25, boxY + 25);
+            drawDialogueCloud(boxX + boxW - 25, boxY + 25);
+            drawDialogueCloud(boxX + 25, boxY + boxH - 25);
+            drawDialogueCloud(boxX + boxW - 25, boxY + boxH - 25);
+            
+            // 获取当前对话
+            const levelDialogue = dialogueData[dialogueState.level];
+            const dialogues = levelDialogue.dialogues;
+            const currentDialogue = dialogues[dialogueState.dialogueIndex];
+            
+            // NPC名称标签 - 暗红棕调
+            ctx.fillStyle = '#6b4a3a';
+            ctx.beginPath();
+            ctx.roundRect(boxX + 30, boxY + 25, 150, 35, 4);
+            ctx.fill();
+            ctx.strokeStyle = '#c9a86c';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            
+            // NPC名称
+            ctx.fillStyle = '#c9a86c';
+            ctx.font = 'bold 17px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${levelDialogue.npc}`, boxX + 105, boxY + 50);
+            
+            // 副标题
+            ctx.fillStyle = '#8b7355';
+            ctx.font = '13px Microsoft YaHei';
+            ctx.fillText(levelDialogue.npcTitle, boxX + 105, boxY + 67);
+            
+            // 说话者 - 红色仅用于重点
+            ctx.fillStyle = '#5c3d2e';
+            ctx.font = 'bold 16px Microsoft YaHei';
+            ctx.textAlign = 'left';
+            ctx.fillText(`${currentDialogue.speaker}：`, boxX + 40, boxY + 110);
+            
+            // 对话文本 - 自动换行
+            ctx.fillStyle = '#3d2d20';
+            ctx.font = '16px Microsoft YaHei';
+            const maxWidth = boxW - 80;
+            const lineHeight = 26;
+            const lines = wrapText(currentDialogue.text, maxWidth);
+            lines.forEach((line, i) => {
+                ctx.fillText(line, boxX + 40, boxY + 140 + i * lineHeight);
+            });
+            
+            // 对话进度指示
+            ctx.fillStyle = '#a89070';
+            ctx.font = '13px Microsoft YaHei';
+            ctx.textAlign = 'right';
+            ctx.fillText(`${dialogueState.dialogueIndex + 1} / ${dialogues.length}`, boxX + boxW - 40, boxY + boxH - 25);
+            
+            // 继续按钮 - 砖红色底，金边
+            const bx = continueButton.x - continueButton.width/2;
+            const by = continueButton.y - continueButton.height/2;
+            const bw = continueButton.width;
+            const bh = continueButton.height;
+            
+            const isLastDialogue = dialogueState.dialogueIndex >= dialogues.length - 1;
+            const btnText = isLastDialogue ? '进入关卡 →' : '继续 →';
+            
+            // 按钮底色
+            const btnGradient = ctx.createLinearGradient(bx, by, bx, by + bh);
+            btnGradient.addColorStop(0, '#8b5a4a');
+            btnGradient.addColorStop(1, '#7b4a3a');
+            ctx.fillStyle = btnGradient;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 6);
+            ctx.fill();
+            
+            // 金色边框
+            ctx.strokeStyle = '#c9a86c';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 6);
+            ctx.stroke();
+            
+            // 按钮文字
+            ctx.fillStyle = '#f5f0e1';
+            ctx.font = '15px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.fillText(btnText, continueButton.x, continueButton.y + 5);
+            
+            ctx.textAlign = 'left';
+        }
+        
+        // 绘制对话框祥云装饰
+        function drawDialogueCloud(x, y) {
+            ctx.fillStyle = 'rgba(255, 215, 0, 0.3)';
+            ctx.beginPath();
+            ctx.arc(x, y, 12, 0, Math.PI * 2);
+            ctx.arc(x + 10, y - 5, 8, 0, Math.PI * 2);
+            ctx.arc(x + 18, y, 10, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        // 文本自动换行
+        function wrapText(text, maxWidth) {
+            const lines = [];
+            let currentLine = '';
+            
+            for (let char of text) {
+                const testLine = currentLine + char;
+                const metrics = ctx.measureText(testLine);
+                
+                if (metrics.width > maxWidth && currentLine.length > 0) {
+                    lines.push(currentLine);
+                    currentLine = char;
+                } else {
+                    currentLine = testLine;
+                }
+            }
+            
+            if (currentLine.length > 0) {
+                lines.push(currentLine);
+            }
+            
+            return lines.slice(0, 6); // 限制最大行数
+        }
+        
+        // 绘制
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            switch (gameState) {
+                case GAME_STATE.START:
+                    document.getElementById('levelInfo').style.display = 'none';
+                    drawStartScreen();
+                    break;
+                case GAME_STATE.DIALOGUE:
+                    document.getElementById('levelInfo').classList.remove('visible');
+                    document.getElementById('levelInfo').style.display = 'none';
+                    drawDialogue();
+                    break;
+                case GAME_STATE.PLAYING:
+                case GAME_STATE.LEVEL_COMPLETE:
+                    document.getElementById('levelInfo').style.display = 'block';
+                    drawBackground();
+                    drawGround();
+                    drawObstacles();
+                    drawFuShards();
+                    drawPlayer();
+                    drawFuHint();
+                    if (gameState === GAME_STATE.LEVEL_COMPLETE) {
+                        drawLevelComplete();
+                    }
+                    break;
+                case GAME_STATE.GAME_OVER:
+                    document.getElementById('levelInfo').style.display = 'none';
+                    drawBackground();
+                    drawGround();
+                    drawPlayer();
+                    drawGameOver();
+                    break;
+                case GAME_STATE.VICTORY:
+                    document.getElementById('levelInfo').style.display = 'none';
+                    drawBackground();
+                    drawGround();
+                    drawPlayer();
+                    drawVictory();
+                    break;
+                case GAME_STATE.QUIZ:
+                    document.getElementById('levelInfo').style.display = 'none';
+                    drawBackground();
+                    if (currentLevel === 5) {
+                        drawSimpleGround(); // 第5关无地面
+                        // 角色静止在页面中下方
+                        const quizPlayerX = canvas.width / 2 - player.width / 2;
+                        const quizPlayerY = canvas.height - 150;
+                        drawPlayerAt(quizPlayerX, quizPlayerY);
+                    } else {
+                        drawGround(); // 其他关卡使用悬浮平台
+                        drawPlayer();
+                    }
+                    drawQuizPanel();
+                    break;
+                case GAME_STATE.QUIZ_RESULT:
+                    document.getElementById('levelInfo').style.display = 'none';
+                    drawBackground();
+                    if (currentLevel === 5) {
+                        drawSimpleGround(); // 第5关无地面
+                        // 角色静止在页面中下方
+                        const quizPlayerX = canvas.width / 2 - player.width / 2;
+                        const quizPlayerY = canvas.height - 150;
+                        drawPlayerAt(quizPlayerX, quizPlayerY);
+                        drawQuizContinueButton(); // 第5关显示继续按钮
+                        drawQuizResultPanel(); // 保留解析面板
+                    } else {
+                        drawGround(); // 其他关卡使用悬浮平台
+                        drawPlayer();
+                        drawQuizResultPanel();
+                    }
+                    break;
+                case GAME_STATE.QUIZ_BACKGROUND:
+                    // 第5关答题后显示完整背景
+                    document.getElementById('levelInfo').style.display = 'none';
+                    drawBackground();
+                    if (currentLevel === 5) {
+                        drawSimpleGround(); // 第5关无地面
+                        // 角色静止在页面中下方
+                        const quizPlayerX = canvas.width / 2 - player.width / 2;
+                        const quizPlayerY = canvas.height - 150;
+                        drawPlayerAt(quizPlayerX, quizPlayerY);
+                        drawQuizContinueButton(); // 显示继续答题按钮
+                    } else {
+                        drawGround(); // 其他关卡使用悬浮平台
+                        drawPlayer();
+                    }
+                    break;
+                case GAME_STATE.ENDING_DIALOGUE:
+                    document.getElementById('levelInfo').style.display = 'none';
+                    drawBackground();
+                    drawGround();
+                    drawNianBeastPurified();
+                    drawEndingDialogue();
+                    break;
+                case GAME_STATE.ENDING:
+                    document.getElementById('levelInfo').style.display = 'none';
+                    drawBackground();
+                    drawGround();
+                    drawNianBeastPurified();
+                    drawEndingPanel();
+                    break;
+            }
+        }
+        
+        // 游戏主循环
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // 键盘事件
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                keys.left = true;
+            }
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                keys.right = true;
+            }
+            if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
+                keys.jump = true;
+
+                // 对话界面按空格继续
+                if (gameState === GAME_STATE.DIALOGUE) {
+                    advanceDialogue();
+                    e.preventDefault();
+                    return;
+                }
+
+                // 结局对话界面按空格继续
+                if (gameState === GAME_STATE.ENDING_DIALOGUE) {
+                    advanceEndingDialogue();
+                    e.preventDefault();
+                    return;
+                }
+
+                // 答题界面按空格继续
+                if (gameState === GAME_STATE.QUIZ && quizState.answered) {
+                    handleAnswer(-1); // 触发继续下一题
+                    e.preventDefault();
+                    return;
+                }
+
+                // 开始游戏
+                if (gameState === GAME_STATE.START) {
+                    startWithDialogue();
+                }
+                // 重新开始
+                if (gameState === GAME_STATE.GAME_OVER || gameState === GAME_STATE.VICTORY || gameState === GAME_STATE.ENDING) {
+                    startWithDialogue();
+                }
+
+                e.preventDefault();
+            }
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                keys.left = false;
+            }
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                keys.right = false;
+            }
+            if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
+                keys.jump = false;
+            }
+        });
+        
+        // 初始化并启动游戏
+        init();
+        gameLoop();
+    </script>
+</body>
+</html>
